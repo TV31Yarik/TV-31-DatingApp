@@ -1,0 +1,5 @@
+branch: main
+commit: b7cba97acf6c1b04e92a6cdcd4ac581d63e56149
+analyze: failure
+build: failure
+firebase-secret: true
