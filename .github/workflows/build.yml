@@ -1,0 +1,79 @@
+name: build
+
+on:
+  push:
+    branches-ignore: [ci-logs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON is not set"
+          fi
+
+      - name: unit tests
+        id: analyze
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --console=plain 2>&1 | tee analyze.txt
+
+      - name: build apk
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease -PdemoTools=true --console=plain 2>&1 | tee build.txt
+
+      - uses: actions/upload-artifact@v4
+        if: steps.build.outcome == 'success'
+        with:
+          name: dating-app-apk
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: publish log to ci-logs
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/log
+          cp analyze.txt build.txt /tmp/log/ 2>/dev/null || true
+          {
+            echo "branch: $GITHUB_REF_NAME"
+            echo "commit: $GITHUB_SHA"
+            echo "analyze: ${{ steps.analyze.outcome }}"
+            echo "build: ${{ steps.build.outcome }}"
+            echo "firebase-secret: ${{ secrets.GOOGLE_SERVICES_JSON != '' }}"
+          } > /tmp/log/status.txt
+          cd /tmp/log
+          git init -q -b ci-logs
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A
+          git commit -qm "log $GITHUB_REF_NAME ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-logs
+
+      - name: fail if broken
+        if: steps.analyze.outcome != 'success' || steps.build.outcome != 'success'
+        run: exit 1
