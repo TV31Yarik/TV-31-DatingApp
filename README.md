@@ -15,10 +15,4 @@
 - Чат у реальному часі
 - Скарги і блокування
 
-## Запуск
-1. Firebase Console: увімкнути Email/Password і Firestore, вставити правила з `firestore.rules`.
-2. Додати Android-застосунок з package name `com.example.dating_app`,
-   завантажити `google-services.json` у папку `app/`.
-3. Відкрити проєкт в Android Studio і запустити, або зібрати: `./gradlew assembleDebug`.
 
-APK також збирається автоматично в GitHub Actions (секрет `GOOGLE_SERVICES_JSON`).
